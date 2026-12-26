@@ -483,6 +483,23 @@ impl App {
         self.check_focus();
         self.demand();
         crate::uia::publish(self);
+        self.homes();
+    }
+
+    /// Tell which icon each window belongs to, on its own screen if that has one.
+    fn homes(&self) {
+        let mut all = HashMap::new();
+        for w in &self.st.wins {
+            let icon = |s: &Overlay| {
+                let apps = s.surface(Slot::Bar(Island::Apps))?;
+                let r = apps.page.out.sprites.iter().find(|p| Some(&p.key) == self.st.owner.get(&w.hwnd))?.r;
+                let r = crate::surface::px(r.offset(apps.rect.x, apps.rect.y), s.scale).offset(s.m.x as f32, s.m.y as f32);
+                Some([r.x, r.y, r.right(), r.bottom()].map(|v| v as i16))
+            };
+            let own = self.screens.iter().filter(|s| s.m.id == w.monitor);
+            all.extend(own.chain(&self.screens).find_map(icon).map(|r| (w.hwnd, r)));
+        }
+        win::homes(all);
     }
 
     /// Start and stop whatever costs something, depending on what is on show.
@@ -822,6 +839,12 @@ impl App {
     fn shell(&mut self, code: u32, h: isize) {
         const ACTIVATED: [u32; 2] = [4, 0x8004];
         const FLASH: u32 = 0x8006;
+        const SHRINKING: u32 = 5;
+        if code == SHRINKING && self.st.wins.iter().any(|w| w.hwnd == h && !w.minimized) {
+            if let Some(id) = self.st.owner.get(&h).cloned() {
+                self.poke(&id, Poke::Dip);
+            }
+        }
         if code == FLASH && self.pass_to(h) {
             return;
         }

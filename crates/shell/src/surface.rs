@@ -229,8 +229,11 @@ pub enum Poke {
     Up,
     /// So many units high.
     Hop(f32),
+    /// Give way when a window lands on it.
     Dip,
 }
+/// How long the picture of a window that Windows minimizes is on its way to the icon.
+const LANDING: Duration = Duration::from_millis(200);
 /// How far a hop goes when something opens, and when it only comes to the front.
 pub const LEAP: f32 = 15.0;
 pub const STEP: f32 = 6.0;
@@ -556,7 +559,7 @@ impl Page {
             Poke::Hop(_) if cx.motion.hop().is_zero() => scale(&v, None, 1.0, cx.motion.bounce(), Duration::ZERO),
             // A smaller hop takes less time.
             Poke::Hop(high) => play::hop(&v, high * up, cx.motion.hop().mul_f32((high / LEAP).sqrt().min(1.0))),
-            Poke::Dip => play::dip(&v, 7.0 * up, cx.motion.bounce()),
+            Poke::Dip => play::dip(&v, 7.0 * up, cx.motion.bounce(), LANDING),
         }
     }
     /// The pictures come out one after another, starting at the pointer. `x` is where that is on the page.

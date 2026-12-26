@@ -2,7 +2,7 @@
 //! reads it later, so nothing is ever called back in the middle of something else.
 use smooth_platform::util::{hwnd, id};
 use std::cell::{Cell, RefCell};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
@@ -82,6 +82,20 @@ thread_local! {
     static CALLED: Cell<bool> = const { Cell::new(false) };
     static WATCHED: Cell<isize> = const { Cell::new(0) };
     static IDS: Cell<[u32; 3]> = const { Cell::new([0; 3]) };
+    /// The icon each window belongs to: left, top, right and bottom on the desktop.
+    static HOMES: RefCell<HashMap<isize, [i16; 4]>> = RefCell::default();
+}
+
+/// What Windows asks with before a window shrinks or comes back. The documentation has a `RECT`
+/// here, but the numbers are short.
+#[repr(C)]
+struct Shrinking {
+    win: HWND,
+    to: [i16; 4],
+}
+/// Where windows shrink to when they are minimized, and come back from.
+pub fn homes(all: HashMap<isize, [i16; 4]>) {
+    HOMES.set(all);
 }
 
 pub const WAKE: u32 = WM_APP + 1;
@@ -274,6 +288,15 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             // ABN_FULLSCREENAPP (2) and friends: look at the windows again.
             STRIP if w.0 == 1 => push(Ev::Strip),
             STRIP => push(Ev::Shell(4, 0)),
+            _ if m == shell && shell != 0 && w.0 as u32 == HSHELL_GETMINRECT => {
+                let ask = &mut *(l.0 as *mut Shrinking);
+                push(Ev::Shell(HSHELL_GETMINRECT, id(ask.win)));
+                // Without an answer it is the button on the hidden taskbar.
+                if let Some(to) = HOMES.with_borrow(|all| all.get(&id(ask.win)).copied()) {
+                    ask.to = to;
+                    return LRESULT(1);
+                }
+            }
             _ if m == shell && shell != 0 => push(Ev::Shell(w.0 as u32, l.0)),
             _ if m == explorer && explorer != 0 => push(Ev::Explorer),
             _ if m == call && call != 0 => push(Ev::Call(if w.0 == Call::Quit as usize { Call::Quit } else { Call::Show })),

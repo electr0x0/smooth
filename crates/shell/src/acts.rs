@@ -440,7 +440,6 @@ impl App {
         match front.filter(|_| !away) {
             Some(i) if w.len() == 1 => {
                 self.close(false);
-                self.poke(id, Poke::Dip);
                 wins::minimize(w[i]);
             }
             Some(_) => {
