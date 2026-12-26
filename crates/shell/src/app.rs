@@ -507,7 +507,7 @@ impl App {
     /// Start and stop whatever costs something, depending on what is on show.
     fn demand(&mut self) {
         let bar = self.visible && !self.game && self.screens.iter().any(|s| s.side == Side::Here);
-        os::opening::WANTED.store(bar && !self.motion.reduced, Relaxed);
+        os::opening::WANTED.store(bar && self.st.cfg.look.open_from_icon && !self.motion.reduced, Relaxed);
         let widget = match self.shown.panel.as_ref().map(|p| &p.what) {
             Some(What::Widget(i)) => Some(*i),
             _ => None,
